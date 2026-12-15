@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "X": { "item": "minecraft:iron_nugget" },
+    "C": { "item": "minecraft:chest" }
+  },
+  "pattern": [" X ", "XCX", " X "],
+  "result": { "count": 1, "id": "smarter_little_maid:storage_block_binder" }
+}
