@@ -17,6 +17,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import sunthin.smarter_little_maid.Smarter_little_maid;
+import sunthin.smarter_little_maid.compat.CompatMods;
 import sunthin.smarter_little_maid.config.AiConfigData;
 import sunthin.smarter_little_maid.config.AiConfigManager;
 import sunthin.smarter_little_maid.config.ClientConfig;
@@ -596,6 +597,46 @@ public final class SmarterMaidConfigMenu {
                 .build());
 
         aiConfigEdit.add(behaviorSettings.build());
+
+        // 单向兼容：测量学（装了测量学模组才显示这个子类别）
+        if (CompatMods.surveying) {
+            SubCategoryBuilder surveyingSettings = entryBuilder.startSubCategory(
+                    Component.translatable("config.smarter_little_maid.ai_config_edit.compat_surveying"));
+            surveyingSettings.setExpanded(true);
+            surveyingSettings.add(entryBuilder.startBooleanToggle(
+                            Component.translatable("config.smarter_little_maid.ai_config_edit.maid_measure"),
+                            editData.maidMeasure
+                    )
+                    .setDefaultValue(false)
+                    .setTooltip(Component.translatable("config.smarter_little_maid.ai_config_edit.maid_measure.tooltip"))
+                    .setSaveConsumer(v -> {
+                        AiConfigData data = AiConfigManager.load(editingConfigName);
+                        data.maidMeasure = v;
+                        AiConfigManager.save(editingConfigName, data);
+                    })
+                    .build());
+            aiConfigEdit.add(surveyingSettings.build());
+        }
+
+        // 单向兼容：森罗物语：厨房（装了该模组才显示这个子类别）
+        if (CompatMods.kaleidoscopeCookery) {
+            SubCategoryBuilder cookerySettings = entryBuilder.startSubCategory(
+                    Component.translatable("config.smarter_little_maid.ai_config_edit.compat_kaleidoscope_cookery"));
+            cookerySettings.setExpanded(true);
+            cookerySettings.add(entryBuilder.startBooleanToggle(
+                            Component.translatable("config.smarter_little_maid.ai_config_edit.maid_cook"),
+                            editData.maidCook
+                    )
+                    .setDefaultValue(false)
+                    .setTooltip(Component.translatable("config.smarter_little_maid.ai_config_edit.maid_cook.tooltip"))
+                    .setSaveConsumer(v -> {
+                        AiConfigData data = AiConfigManager.load(editingConfigName);
+                        data.maidCook = v;
+                        AiConfigManager.save(editingConfigName, data);
+                    })
+                    .build());
+            aiConfigEdit.add(cookerySettings.build());
+        }
 
         category.addEntry(aiConfigEdit.build());
 

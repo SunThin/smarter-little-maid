@@ -62,6 +62,10 @@ public final class PlayerChat {
                 if (config.callByName && !config.privateChat && !isCalledByAddress(raw, config)) {
                     continue;
                 }
+                // 测量模式指令：主人聊天栏关键字指挥女仆测距（命中则直接触发行为，不再喂 LLM）
+                if (config.maidMeasure && SurveyingManager.handleCommand(maid, player, raw)) {
+                    continue;
+                }
             } else {
                 // 非主人：仅女仆被呼叫
                 if (config.onlyWhenCalled) {

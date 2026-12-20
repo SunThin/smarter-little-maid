@@ -1,6 +1,9 @@
 package sunthin.smarter_little_maid.inventory;
 
+import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
@@ -12,9 +15,14 @@ import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import sunthin.smarter_little_maid.ai.ChefCookingManager;
+import sunthin.smarter_little_maid.ai.MaidWarehouse;
+import sunthin.smarter_little_maid.ai.cook.SmartCookManager;
+import sunthin.smarter_little_maid.item.OrderMenuItem;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * 点菜单的菜单：主区 12 行显示游戏内所有食物（目录，数量 1），下方隔开 2 行是「点菜」列表。
@@ -56,6 +64,10 @@ public class OrderMenu extends AbstractContainerMenu {
     public static final int KEEP_TRACK_HEIGHT = SEPARATED_ROWS * SLOT_PITCH; // 36
 
     private final Container storage;
+    private final UUID maidUuid;
+    private final ItemStack orderStack;
+    /** 绑定的是大厨（森罗物语厨房）还是厨师（原版炉子） */
+    private final boolean cookMode;
 
     /** 游戏内所有食物（目录，数量固定 1） */
     private final List<ItemStack> catalog = new ArrayList<>();
@@ -84,8 +96,15 @@ public class OrderMenu extends AbstractContainerMenu {
     };
 
     public OrderMenu(int containerId, Inventory playerInventory) {
+        this(containerId, playerInventory, null, null, false);
+    }
+
+    public OrderMenu(int containerId, Inventory playerInventory, UUID maidUuid, ItemStack orderStack, boolean cookMode) {
         super(ModMenuTypes.ORDER_MENU.get(), containerId);
         this.storage = new SimpleContainer(CONTAINER_SLOTS);
+        this.maidUuid = maidUuid;
+        this.orderStack = orderStack;
+        this.cookMode = cookMode;
         this.storage.startOpen(playerInventory.player);
 
         // 主区 12 行 × 9 列（容器索引 0..107）
@@ -108,7 +127,7 @@ public class OrderMenu extends AbstractContainerMenu {
         this.addDataSlots(scrollData);
 
         if (!playerInventory.player.level().isClientSide) {
-            loadCatalog();
+            loadCatalog(playerInventory.player.level());
             applyScroll();
         }
     }
@@ -210,7 +229,9 @@ public class OrderMenu extends AbstractContainerMenu {
         order.add(food.copyWithCount(amount));
     }
 
-    private void loadCatalog() {
+    private void loadCatalog(net.minecraft.world.level.Level level) {
+        // 目录统一 = 所有可食用物品（厨师与大厨一致）。大厨模式里，能匹配到森罗物语配方就走大厨流程，
+        // 匹配不到的原版食物由 SmartCookManager 从存储直接取现成的。
         for (Item item : BuiltInRegistries.ITEM) {
             if (item.getDefaultInstance().getFoodProperties(null) != null) {
                 catalog.add(new ItemStack(item));
@@ -238,6 +259,49 @@ public class OrderMenu extends AbstractContainerMenu {
 
     private static int rows(int count) {
         return (count + STORAGE_COLS - 1) / STORAGE_COLS;
+    }
+
+    /** 点菜单确认：把当前点菜列表交给女仆烹饪；要求女仆在 6 格内。 */
+    public void confirm(ServerPlayer player) {
+        if (maidUuid == null) {
+            return;
+        }
+        if (order.isEmpty()) {
+            return;
+        }
+        EntityMaid maid = MaidWarehouse.findMaid(player.serverLevel(), player.blockPosition(),
+                player.getUUID(), maidUuid, 8.0);
+        if (maid == null || maid.distanceToSqr(player.position()) > 36.0) {
+            player.displayClientMessage(Component.translatable(
+                    "item.smarter_little_maid.order_menu.too_far"), true);
+            player.closeContainer();
+            return;
+        }
+        boolean busy = cookMode ? SmartCookManager.isCooking(maid) : ChefCookingManager.isCooking(maid);
+        if (busy) {
+            player.displayClientMessage(Component.translatable(
+                    "item.smarter_little_maid.order_menu.busy"), true);
+            player.closeContainer();
+            return;
+        }
+        List<ItemStack> orderCopy = new ArrayList<>();
+        for (ItemStack s : order) {
+            if (!s.isEmpty()) {
+                orderCopy.add(s.copy());
+            }
+        }
+        if (cookMode) {
+            SmartCookManager.submit(maid, orderCopy, player, orderStack);
+        } else {
+            ChefCookingManager.submit(maid, orderCopy, player, orderStack);
+        }
+        if (orderStack != null) {
+            OrderMenuItem.writeOrderItems(orderStack, orderCopy);
+        }
+        order.clear(); // 提交后清空，避免快速双击重复提交
+        player.displayClientMessage(Component.translatable(
+                "item.smarter_little_maid.order_menu.success"), true);
+        player.closeContainer();
     }
 
     @Override

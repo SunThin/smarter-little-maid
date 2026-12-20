@@ -66,6 +66,11 @@ public class ChecklistItem extends Item {
                         "item.smarter_little_maid.checklist.maid_missing"), true);
                 return InteractionResultHolder.success(stack);
             }
+            if (!MaidWarehouse.isWarehouseMode(maid)) {
+                sp.displayClientMessage(Component.translatable(
+                        "item.smarter_little_maid.checklist.off_duty"), true);
+                return InteractionResultHolder.success(stack);
+            }
             BlockPos sit = MaidWarehouse.sitPosition(maid);
             if (sit != null) {
                 writeSitPos(stack, sit); // 打开时顺便刷新坐垫坐标
@@ -109,6 +114,9 @@ public class ChecklistItem extends Item {
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.SUCCESS);
         if (!event.getLevel().isClientSide) {
+            if (!event.getEntity().getUUID().equals(maid.getOwnerUUID())) {
+                return; // 只有主人才能绑定/解绑
+            }
             UUID stable = MaidUuid.getOrCreate(maid);
             if (stable.equals(readBoundMaid(stack))) {
                 // 已绑定这个女仆：取消绑定

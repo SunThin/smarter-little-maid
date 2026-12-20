@@ -67,10 +67,14 @@ public final class AiConfigData {
     public boolean autoSwitchTool = false;
     /** 血债血偿：主人被生物杀死时，女仆秒杀该生物复仇 */
     public boolean bloodRevenge = false;
-    /** 女仆仓管：使用存储方块绑定器和点货单配合女仆管理仓库 */
+    /** 女仆仓管：使用仓库簿和点货单配合女仆管理仓库 */
     public boolean warehouseManagement = false;
-    /** 女仆厨师：使用工作方块绑定器和点菜单配合女仆做菜 */
+    /** 女仆厨师：使用厨房簿和点菜单配合女仆做菜 */
     public boolean chef = false;
+    /** 女仆测量：与测量学联动的开关（仅装了测量学模组时在界面显示） */
+    public boolean maidMeasure = false;
+    /** 女仆大厨：与森罗物语：厨房联动的开关（仅装了该模组时在界面显示） */
+    public boolean maidCook = false;
 
     public AiConfigData() {
     }
@@ -111,6 +115,8 @@ public final class AiConfigData {
                 buf.writeBoolean(d.bloodRevenge);
                 buf.writeBoolean(d.warehouseManagement);
                 buf.writeBoolean(d.chef);
+                buf.writeBoolean(d.maidMeasure);
+                buf.writeBoolean(d.maidCook);
             },
             buf -> {
                 AiConfigData d = new AiConfigData();
@@ -138,6 +144,8 @@ public final class AiConfigData {
                 d.bloodRevenge = buf.readBoolean();
                 d.warehouseManagement = buf.readBoolean();
                 d.chef = buf.readBoolean();
+                d.maidMeasure = buf.readBoolean();
+                d.maidCook = buf.readBoolean();
                 return d;
             }
     );

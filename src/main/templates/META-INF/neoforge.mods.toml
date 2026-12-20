@@ -84,6 +84,14 @@ versionRange = "[15.0.140,)"
 ordering = "NONE"
 side = "CLIENT"
 
+# 单向兼容：森罗物语：厨房（optional，只在装了该模组时联动，兼容代码用 compileOnly 引用）
+[[dependencies."${mod_id}"]]
+modId = "kaleidoscope_cookery"
+type = "optional"
+versionRange = "[1.7.0,1.8.0)"
+ordering = "NONE"
+side = "BOTH"
+
 # Features are specific properties of the game environment, that you may want to declare you require. This example declares
 # that your mod requires GL version 3.2 or higher. Other features will be added. They are side aware so declaring this won't
 # stop your mod loading on the server for example.

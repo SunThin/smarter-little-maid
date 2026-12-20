@@ -20,6 +20,7 @@ import sunthin.smarter_little_maid.ai.WarehouseTransferManager;
 import sunthin.smarter_little_maid.item.ChecklistItem;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -71,6 +72,10 @@ public class ChecklistMenu extends AbstractContainerMenu {
     public static final int MAIN_TRACK_HEIGHT = STORAGE_ROWS * SLOT_PITCH; // 198
     public static final int KEEP_TRACK_Y = SEPARATED_Y - 1; // 228
     public static final int KEEP_TRACK_HEIGHT = SEPARATED_ROWS * SLOT_PITCH; // 54
+
+    /** 按显示名（不区分大小写）排序 */
+    private static final Comparator<ItemStack> BY_NAME = (a, b) ->
+            String.CASE_INSENSITIVE_ORDER.compare(a.getHoverName().getString(), b.getHoverName().getString());
 
     private final Container storage;
     private final UUID maidUuid;
@@ -207,8 +212,8 @@ public class ChecklistMenu extends AbstractContainerMenu {
             return;
         }
         List<BlockPos> stores = MaidWarehouse.storePositions(maid);
-        BlockPos retrieve = MaidWarehouse.retrievePosition(maid);
-        if (stores.isEmpty() || retrieve == null) {
+        List<BlockPos> retrieve = MaidWarehouse.retrievePositions(maid);
+        if (stores.isEmpty() || retrieve.isEmpty()) {
             return;
         }
 
@@ -222,7 +227,9 @@ public class ChecklistMenu extends AbstractContainerMenu {
         List<WarehouseTransferManager.TransferItem> toRetrieve = new ArrayList<>();
         List<WarehouseTransferManager.TransferItem> toStore = new ArrayList<>();
         for (ItemStack type : types) {
-            int delta = countOf(fullStore, type) - countOf(origStore, type);
+            // origStore 是不封顶的真实数量，fullStore 是封顶 DISPLAY_CAP 的显示值；
+            // 差量要和「封顶后的原始值」比，否则真实数量超过 999 时会算出多出来的 remaining。
+            int delta = countOf(fullStore, type) - Math.min(countOf(origStore, type), MaidWarehouse.DISPLAY_CAP);
             if (delta < 0) {
                 toRetrieve.add(new WarehouseTransferManager.TransferItem(type, -delta));
             } else if (delta > 0) {
@@ -230,10 +237,10 @@ public class ChecklistMenu extends AbstractContainerMenu {
             }
         }
         if (!toRetrieve.isEmpty()) {
-            WarehouseTransferManager.submit(maid, stores, List.of(retrieve), toRetrieve);
+            WarehouseTransferManager.submit(maid, stores, retrieve, toRetrieve);
         }
         if (!toStore.isEmpty()) {
-            WarehouseTransferManager.submit(maid, List.of(retrieve), stores, toStore);
+            WarehouseTransferManager.submit(maid, retrieve, stores, toStore);
         }
         saveKeepList();
         player.closeContainer();
@@ -264,10 +271,10 @@ public class ChecklistMenu extends AbstractContainerMenu {
     private void load(EntityMaid maid) {
         ServerLevel level = (ServerLevel) maid.level();
         List<BlockPos> stores = MaidWarehouse.storePositions(maid);
-        BlockPos retrieve = MaidWarehouse.retrievePosition(maid);
-        if (retrieve != null) {
+        List<BlockPos> retrieve = MaidWarehouse.retrievePositions(maid);
+        if (!retrieve.isEmpty()) {
             this.origRetrieve.clear();
-            this.origRetrieve.addAll(MaidWarehouse.aggregate(level, List.of(retrieve)));
+            this.origRetrieve.addAll(MaidWarehouse.aggregate(level, retrieve));
             this.fullRetrieve.clear();
             this.fullRetrieve.addAll(MaidWarehouse.cappedCopy(origRetrieve));
         }
@@ -277,6 +284,8 @@ public class ChecklistMenu extends AbstractContainerMenu {
             this.fullStore.clear();
             this.fullStore.addAll(MaidWarehouse.cappedCopy(origStore));
         }
+        this.fullStore.sort(BY_NAME);
+        this.fullRetrieve.sort(BY_NAME);
         this.scroll[2] = Math.max(STORAGE_ROWS, rows(fullStore.size()));
         this.scroll[3] = Math.max(SEPARATED_ROWS, rows(fullRetrieve.size()));
         applyScroll();
@@ -386,12 +395,25 @@ public class ChecklistMenu extends AbstractContainerMenu {
         if (moving.isEmpty()) {
             return ItemStack.EMPTY;
         }
-        ItemStack toMove = moving.copy();
-        storage.setItem(index, ItemStack.EMPTY);
+        // 只有「11 → 3」方向才限制为最多一组（一个标准堆叠），「3 → 11」整格搬
+        int moveCount = moving.getCount();
+        if (index < STORAGE_SLOTS) {
+            moveCount = Math.min(moveCount, moving.getMaxStackSize());
+        }
+        ItemStack toMove = moving.copyWithCount(moveCount);
+        int rest = moving.getCount() - moveCount;
+        storage.setItem(index, rest > 0 ? moving.copyWithCount(rest) : ItemStack.EMPTY);
 
         ItemStack leftover = quickInsert(toMove, start, end);
         if (!leftover.isEmpty()) {
-            storage.setItem(index, leftover); // 目标区放不下，放回原位
+            // 目标区放不下，把塞不下的放回原位
+            ItemStack remain = storage.getItem(index);
+            if (remain.isEmpty()) {
+                storage.setItem(index, leftover);
+            } else {
+                remain.grow(leftover.getCount());
+                storage.setItem(index, remain);
+            }
         }
         return ItemStack.EMPTY;
     }

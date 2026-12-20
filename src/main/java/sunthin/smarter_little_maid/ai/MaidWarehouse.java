@@ -6,13 +6,17 @@ import com.github.tartaricacid.touhoulittlemaid.inventory.chest.ChestManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
 import sunthin.smarter_little_maid.data.MaidUuid;
 import sunthin.smarter_little_maid.item.ModItems;
-import sunthin.smarter_little_maid.item.StorageBlockBinderItem;
+import sunthin.smarter_little_maid.item.WarehouseBookItem;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,37 +40,37 @@ public final class MaidWarehouse {
         return maid.getTask() instanceof SmartWarehouseTask;
     }
 
-    /** 找到女仆饰品栏里的存储方块绑定器；没有返回 EMPTY。 */
+    /** 找到女仆饰品栏里的仓库簿；没有返回 EMPTY。 */
     public static ItemStack findBinder(EntityMaid maid) {
         var baubles = maid.getMaidBauble();
         for (int i = 0; i < baubles.getSlots(); i++) {
             ItemStack stack = baubles.getStackInSlot(i);
-            if (!stack.isEmpty() && stack.getItem() == ModItems.STORAGE_BLOCK_BINDER.get()) {
+            if (!stack.isEmpty() && stack.getItem() == ModItems.WAREHOUSE_BOOK.get()) {
                 return stack;
             }
         }
         return ItemStack.EMPTY;
     }
 
-    /** 读取绑定器记录的存入方块坐标列表（当前维度）。 */
+    /** 读取绑定器记录的存入区域内的所有方块（当前维度，下游遍历过滤）。 */
     public static List<BlockPos> storePositions(EntityMaid maid) {
         ItemStack binder = findBinder(maid);
         return binder.isEmpty() ? List.of()
-                : StorageBlockBinderItem.readStorePositions(binder, maid.level().dimension());
+                : WarehouseBookItem.readRegionPositions(binder, WarehouseBookItem.TAG_STORE, maid.level().dimension());
     }
 
-    /** 读取绑定器记录的取出方块坐标（当前维度）；没有返回 null。 */
-    public static BlockPos retrievePosition(EntityMaid maid) {
+    /** 读取绑定器记录的取出区域内的所有方块（当前维度，下游遍历过滤）。 */
+    public static List<BlockPos> retrievePositions(EntityMaid maid) {
         ItemStack binder = findBinder(maid);
-        return binder.isEmpty() ? null
-                : StorageBlockBinderItem.readRetrievePos(binder, maid.level().dimension());
+        return binder.isEmpty() ? List.of()
+                : WarehouseBookItem.readRegionPositions(binder, WarehouseBookItem.TAG_RETRIEVE, maid.level().dimension());
     }
 
     /** 读取绑定器记录的坐垫坐标（当前维度）；没有返回 null。 */
     public static BlockPos sitPosition(EntityMaid maid) {
         ItemStack binder = findBinder(maid);
         return binder.isEmpty() ? null
-                : StorageBlockBinderItem.readSitPos(binder, maid.level().dimension());
+                : WarehouseBookItem.readSitPos(binder, maid.level().dimension());
     }
 
     /** 汇总多个方块位置里的物品，按「物品类型」聚合成一行一个（数量不封顶）。 */
@@ -77,7 +81,10 @@ public final class MaidWarehouse {
             if (be == null || !isStorage(be)) {
                 continue;
             }
-            IItemHandler inv = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
+            if (isDuplicateChestHalf(level, pos)) {
+                continue; // 双箱子右半边，与左半边共享容器，跳过
+            }
+            IItemHandler inv = StorageAccess.get(level, pos);
             if (inv == null) {
                 continue;
             }
@@ -137,5 +144,14 @@ public final class MaidWarehouse {
             }
         }
         return false;
+    }
+
+    /**
+     * 双箱子（大箱子）的两个半格共享同一个 54 格容器，遍历时若两半都读会重复计数。
+     * 这里对右半边返回 true，让调用方跳过，只读左半边/单个箱子。
+     */
+    public static boolean isDuplicateChestHalf(Level level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        return state.hasProperty(ChestBlock.TYPE) && state.getValue(ChestBlock.TYPE) == ChestType.RIGHT;
     }
 }

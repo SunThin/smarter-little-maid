@@ -141,7 +141,7 @@ public class GiveItemTool implements ITool<GiveItemTool.Result> {
     }
 
     /** 在女仆位置把物品丢成掉落物，并朝接收者方向抛掷。 */
-    static void dropToward(EntityMaid maid, LivingEntity recipient, ItemStack stack) {
+    public static void dropToward(EntityMaid maid, LivingEntity recipient, ItemStack stack) {
         ItemEntity item = new ItemEntity(maid.level(), maid.getX(), maid.getEyeY() - 0.2, maid.getZ(), stack);
         item.setDefaultPickUpDelay();
         Vec3 dir = new Vec3(recipient.getX() - maid.getX(), recipient.getEyeY() - maid.getEyeY(), recipient.getZ() - maid.getZ());

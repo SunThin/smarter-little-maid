@@ -133,7 +133,7 @@ public class StoreItemTool implements ITool<StoreItemTool.Result> {
             return CompletableFuture.completedFuture(callback.addToolResult(
                     "No storage block at (" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + ")", toolId));
         }
-        IItemHandler storageInv = maid.level().getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
+        IItemHandler storageInv = StorageAccess.get(maid.level(), pos);
         if (storageInv == null) {
             return CompletableFuture.completedFuture(callback.addToolResult("Storage inventory unavailable", toolId));
         }
@@ -213,7 +213,7 @@ public class StoreItemTool implements ITool<StoreItemTool.Result> {
         if (be == null || !isStorage(be)) {
             return "No storage block at (" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + ")";
         }
-        IItemHandler storageInv = maid.level().getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
+        IItemHandler storageInv = StorageAccess.get(maid.level(), pos);
         if (storageInv == null) {
             return "Storage inventory unavailable";
         }

@@ -6,5 +6,5 @@
     "F": { "item": "minecraft:furnace" }
   },
   "pattern": [" N ", "NFN", " N "],
-  "result": { "count": 1, "id": "smarter_little_maid:work_block_binder" }
+  "result": { "count": 1, "id": "smarter_little_maid:kitchen_book" }
 }

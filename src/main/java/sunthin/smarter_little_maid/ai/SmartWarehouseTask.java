@@ -17,7 +17,7 @@ import sunthin.smarter_little_maid.item.ModItems;
 import java.util.List;
 
 /**
- * 更聪明的仓管：开启「女仆仓管」后出现在工作模式里，配合存储方块绑定器和点货单管理仓库。
+ * 更聪明的仓管：开启「女仆仓管」后出现在工作模式里，配合仓库簿和点货单管理仓库。
  * 具体仓管行为后续实现，目前仅作为工作模式占位（无实际 AI）。
  */
 public class SmartWarehouseTask implements IMaidTask {
@@ -32,7 +32,7 @@ public class SmartWarehouseTask implements IMaidTask {
 
     @Override
     public ItemStack getIcon() {
-        return ModItems.STORAGE_BLOCK_BINDER.get().getDefaultInstance();
+        return ModItems.WAREHOUSE_BOOK.get().getDefaultInstance();
     }
 
     @Override
@@ -45,6 +45,11 @@ public class SmartWarehouseTask implements IMaidTask {
     public List<Pair<Integer, BehaviorControl<? super EntityMaid>>> createBrainTasks(EntityMaid maid) {
         // 常态坐到记录的坐垫上；优先级 5（低于吃饭/要饭任务，与钓鱼找座一致）
         return Lists.newArrayList(Pair.of(5, new SmartWarehouseSitTask(0.6f)));
+    }
+
+    @Override
+    public boolean enableLookAndRandomWalk(EntityMaid maid) {
+        return false; // 工作时别游走
     }
 
     @Override

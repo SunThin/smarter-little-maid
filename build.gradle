@@ -108,6 +108,9 @@ dependencies {
     // Cloth Config：通过 AddClothConfigEvent 接口往配置界面添加分类（硬前置）
     implementation "maven.modrinth:cloth-config:15.0.140+neoforge"
 
+    // 森罗物语：厨房（单向兼容：compileOnly + mods.toml optional，兼容代码只在装了该模组时加载）
+    compileOnly "maven.modrinth:kaleidoscope-cookery:1.7.0-neoforge+mc1.21.1"
+
     // Example mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
     // compileOnly "mezz.jei:jei-${mc_version}-common-api:${jei_version}"

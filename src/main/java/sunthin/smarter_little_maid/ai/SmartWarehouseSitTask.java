@@ -33,6 +33,7 @@ public class SmartWarehouseSitTask extends MaidCheckRateTask {
     protected boolean checkExtraStartConditions(ServerLevel level, EntityMaid maid) {
         return super.checkExtraStartConditions(level, maid)
                 && maid.getVehicle() == null
+                && !MaidSitControl.isStanding(maid) // 被命令站起时别去坐
                 && !WarehouseTransferManager.isTransferring(maid); // 搬运时别抢导航去坐垫
     }
 

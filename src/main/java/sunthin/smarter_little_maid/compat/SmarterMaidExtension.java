@@ -17,14 +17,18 @@ import sunthin.smarter_little_maid.ai.FindEntityTool;
 import sunthin.smarter_little_maid.ai.GiveItemTool;
 import sunthin.smarter_little_maid.ai.MaidFoodHelper;
 import sunthin.smarter_little_maid.ai.MoveToTool;
+import sunthin.smarter_little_maid.ai.SitDownTool;
 import sunthin.smarter_little_maid.ai.SmartChefTask;
+import sunthin.smarter_little_maid.ai.SmartCookTask;
 import sunthin.smarter_little_maid.ai.SmartFarmTask;
+import sunthin.smarter_little_maid.ai.SmartSurveyingTask;
 import sunthin.smarter_little_maid.ai.SmartWarehouseTask;
+import sunthin.smarter_little_maid.ai.StandUpTool;
 import sunthin.smarter_little_maid.ai.StoreItemTool;
 import sunthin.smarter_little_maid.data.MaidUuid;
 import sunthin.smarter_little_maid.item.ModItems;
-import sunthin.smarter_little_maid.item.StorageBlockBinderBauble;
-import sunthin.smarter_little_maid.item.WorkBlockBinderBauble;
+import sunthin.smarter_little_maid.item.WarehouseBookBauble;
+import sunthin.smarter_little_maid.item.KitchenBookBauble;
 
 /**
  * 本模组的扩展入口，通过 {@link LittleMaidExtension} 注解被前置车万女仆自动发现并实例化。
@@ -50,6 +54,8 @@ public class SmarterMaidExtension implements ILittleMaid {
         register.register(new GiveItemTool());
         register.register(new EquipItemTool());
         register.register(new StoreItemTool());
+        register.register(new StandUpTool());
+        register.register(new SitDownTool());
     }
 
     @Override
@@ -71,12 +77,14 @@ public class SmarterMaidExtension implements ILittleMaid {
         manager.add(new SmartFarmTask());
         manager.add(new SmartWarehouseTask());
         manager.add(new SmartChefTask());
+        manager.add(new SmartCookTask());
+        manager.add(new SmartSurveyingTask());
         manager.add(AttackCommandTask.INSTANCE);
     }
 
     @Override
     public void bindMaidBauble(BaubleManager manager) {
-        manager.bind(ModItems.STORAGE_BLOCK_BINDER, new StorageBlockBinderBauble());
-        manager.bind(ModItems.WORK_BLOCK_BINDER, new WorkBlockBinderBauble());
+        manager.bind(ModItems.WAREHOUSE_BOOK, new WarehouseBookBauble());
+        manager.bind(ModItems.KITCHEN_BOOK, new KitchenBookBauble());
     }
 }

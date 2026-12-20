@@ -36,7 +36,11 @@ public final class ProactiveChat {
     private static final String BACKPACK_FULL_PROMPT =
             "（系统：你的背包已经装满了，请主动告诉你的主人背包满了。只输出你要说的话本身。）";
     private static final String WAREHOUSE_NO_BINDER_PROMPT =
-            "（系统：你现在处于仓管模式，但饰品栏里没有存储方块绑定器，无法读取仓库坐标。请主动告诉你的主人，让他把存储方块绑定器放进你的饰品栏。只输出你要说的话本身。）";
+            "（系统：你现在处于仓管模式，但饰品栏里没有仓库簿，无法读取仓库坐标。请主动告诉你的主人，让他把仓库簿放进你的饰品栏。只输出你要说的话本身。）";
+    private static final String CHEF_NO_BINDER_PROMPT =
+            "（系统：你现在处于厨师模式，但饰品栏里没有厨房簿，无法读取烹饪方块和坐垫坐标。请主动告诉你的主人，让他把厨房簿放进你的饰品栏。只输出你要说的话本身。）";
+    private static final String COOK_NO_BINDER_PROMPT =
+            "（系统：你现在处于大厨模式，但饰品栏里没有厨房簿，无法读取烹饪方块和坐垫坐标。请主动告诉你的主人，让他把厨房簿放进你的饰品栏。只输出你要说的话本身。）";
 
     /** 一个游戏日 = 24000 tick */
     private static final long DAY_TICKS = 24000;
@@ -46,6 +50,10 @@ public final class ProactiveChat {
     private static final Map<UUID, Long> LAST_REPORT_DAY = new ConcurrentHashMap<>();
     /** 女仆 UUID → 上一次报告「仓管模式无绑定器」的游戏日（一天只报一次） */
     private static final Map<UUID, Long> LAST_NO_BINDER_DAY = new ConcurrentHashMap<>();
+    /** 女仆 UUID → 上一次报告「厨师模式无绑定器」的游戏日（一天只报一次） */
+    private static final Map<UUID, Long> LAST_CHEF_NO_BINDER_DAY = new ConcurrentHashMap<>();
+    /** 女仆 UUID → 上一次报告「大厨模式无绑定器」的游戏日（一天只报一次） */
+    private static final Map<UUID, Long> LAST_COOK_NO_BINDER_DAY = new ConcurrentHashMap<>();
 
     private ProactiveChat() {
     }
@@ -70,6 +78,10 @@ public final class ProactiveChat {
         checkBackpackFull(maid, config);
         // 仓管模式无绑定器报告：独立机制，一天只报一次
         checkWarehouseNoBinder(maid, config);
+        // 厨师模式无绑定器报告：独立机制，一天只报一次
+        checkChefNoBinder(maid, config);
+        // 大厨模式无绑定器报告：独立机制，一天只报一次
+        checkCookNoBinder(maid, config);
 
         if (!AutoChatCooldown.ready(FEATURE, maid.getUUID())) {
             return;
@@ -127,7 +139,7 @@ public final class ProactiveChat {
         return true;
     }
 
-    /** 仓管模式下饰品栏没有存储方块绑定器时报告，每个游戏日最多一次。 */
+    /** 仓管模式下饰品栏没有仓库簿时报告，每个游戏日最多一次。 */
     private static void checkWarehouseNoBinder(EntityMaid maid, AiConfigData config) {
         if (!MaidWarehouse.isWarehouseMode(maid)) {
             return;
@@ -143,5 +155,41 @@ public final class ProactiveChat {
         LAST_NO_BINDER_DAY.put(maid.getUUID(), day);
         ChatRoute route = config.privateChat ? ChatRoute.PRIVATE : ChatRoute.OWNER_ONLY;
         MaidChatRouter.send(maid, WAREHOUSE_NO_BINDER_PROMPT, route);
+    }
+
+    /** 厨师模式下饰品栏没有厨房簿时报告，每个游戏日最多一次。 */
+    private static void checkChefNoBinder(EntityMaid maid, AiConfigData config) {
+        if (!MaidChef.isChefMode(maid)) {
+            return;
+        }
+        if (!MaidChef.findBinder(maid).isEmpty()) {
+            return; // 有绑定器，正常
+        }
+        long day = maid.level().getDayTime() / DAY_TICKS;
+        Long last = LAST_CHEF_NO_BINDER_DAY.get(maid.getUUID());
+        if (last != null && last == day) {
+            return; // 这个游戏日已经报告过
+        }
+        LAST_CHEF_NO_BINDER_DAY.put(maid.getUUID(), day);
+        ChatRoute route = config.privateChat ? ChatRoute.PRIVATE : ChatRoute.OWNER_ONLY;
+        MaidChatRouter.send(maid, CHEF_NO_BINDER_PROMPT, route);
+    }
+
+    /** 大厨模式下饰品栏没有厨房簿时报告，每个游戏日最多一次。 */
+    private static void checkCookNoBinder(EntityMaid maid, AiConfigData config) {
+        if (!MaidChef.isCookMode(maid)) {
+            return;
+        }
+        if (!MaidChef.findBinder(maid).isEmpty()) {
+            return; // 有绑定器，正常
+        }
+        long day = maid.level().getDayTime() / DAY_TICKS;
+        Long last = LAST_COOK_NO_BINDER_DAY.get(maid.getUUID());
+        if (last != null && last == day) {
+            return; // 这个游戏日已经报告过
+        }
+        LAST_COOK_NO_BINDER_DAY.put(maid.getUUID(), day);
+        ChatRoute route = config.privateChat ? ChatRoute.PRIVATE : ChatRoute.OWNER_ONLY;
+        MaidChatRouter.send(maid, COOK_NO_BINDER_PROMPT, route);
     }
 }

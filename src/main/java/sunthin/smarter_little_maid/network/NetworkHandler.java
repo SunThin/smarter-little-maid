@@ -3,6 +3,7 @@ package sunthin.smarter_little_maid.network;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
@@ -14,6 +15,8 @@ import sunthin.smarter_little_maid.config.ConfigBundle;
 import sunthin.smarter_little_maid.data.MaidUuid;
 import sunthin.smarter_little_maid.inventory.ChecklistMenu;
 import sunthin.smarter_little_maid.inventory.OrderMenu;
+import sunthin.smarter_little_maid.item.WarehouseBookItem;
+import sunthin.smarter_little_maid.item.KitchenBookItem;
 
 import java.util.HashMap;
 import java.util.List;
@@ -63,6 +66,16 @@ public final class NetworkHandler {
                 ScrollOrderMenuPayload.TYPE,
                 ScrollOrderMenuPayload.STREAM_CODEC,
                 NetworkHandler::handleScrollOrderMenu
+        );
+        event.registrar("1").playToServer(
+                ConfirmOrderPayload.TYPE,
+                ConfirmOrderPayload.STREAM_CODEC,
+                NetworkHandler::handleConfirmOrder
+        );
+        event.registrar("1").playToServer(
+                BinderModePayload.TYPE,
+                BinderModePayload.STREAM_CODEC,
+                NetworkHandler::handleBinderMode
         );
     }
 
@@ -139,6 +152,31 @@ public final class NetworkHandler {
             if (context.player() instanceof ServerPlayer player
                     && player.containerMenu instanceof OrderMenu menu) {
                 menu.scrollBy(payload.mainDelta(), payload.keepDelta());
+            }
+        });
+    }
+
+    private static void handleConfirmOrder(ConfirmOrderPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer player
+                    && player.containerMenu instanceof OrderMenu menu
+                    && menu.containerId == payload.containerId()) {
+                menu.confirm(player);
+            }
+        });
+    }
+
+    private static void handleBinderMode(BinderModePayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer player) {
+                ItemStack stack = player.getMainHandItem();
+                if (stack.getItem() instanceof WarehouseBookItem) {
+                    WarehouseBookItem.writeMode(stack, payload.mode());
+                } else if (stack.getItem() instanceof KitchenBookItem) {
+                    KitchenBookItem.writeMode(stack, payload.mode());
+                }
+                player.getInventory().setChanged();
+                player.containerMenu.broadcastChanges();
             }
         });
     }

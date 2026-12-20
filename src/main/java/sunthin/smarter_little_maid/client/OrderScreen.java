@@ -2,6 +2,7 @@ package sunthin.smarter_little_maid.client;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
@@ -10,6 +11,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import sunthin.smarter_little_maid.inventory.OrderMenu;
+import sunthin.smarter_little_maid.network.ConfirmOrderPayload;
 import sunthin.smarter_little_maid.network.ScrollOrderMenuPayload;
 
 /**
@@ -57,6 +59,19 @@ public class OrderScreen extends AbstractContainerScreen<OrderMenu> {
         this.searchBox.setTextColor(16777215);
         this.searchBox.setResponder(text -> this.searchText = text == null ? "" : text.trim().toLowerCase());
         this.addRenderableWidget(this.searchBox);
+
+        // 点菜按钮：放在整个边框下方
+        int buttonY = this.topPos + OrderMenu.GUI_HEIGHT;
+        this.addRenderableWidget(Button.builder(
+                        Component.translatable("item.smarter_little_maid.order_menu.order"),
+                        b -> {
+                            Minecraft mc = Minecraft.getInstance();
+                            if (mc.getConnection() != null) {
+                                mc.getConnection().send(new ConfirmOrderPayload(this.menu.containerId));
+                            }
+                        })
+                .bounds(this.leftPos + (OrderMenu.BODY_WIDTH - 100) / 2, buttonY, 100, 20)
+                .build());
     }
 
     // ------------------------------------------------------------------
