@@ -4,6 +4,8 @@
 
 > An addon for Touhou Little Maid that connects your own LLM (OpenAI-compatible API) to make maids understand you, chat proactively, remember history, and carry out your orders.
 
+> 仓库仅供公开源码，模组下载和问题反馈请移步 CurseForge。
+
 ## 主要功能
 
 - 主动聊天、公共聊天应答、女仆间聊天、私聊、血债血偿
