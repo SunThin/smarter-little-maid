@@ -4,7 +4,7 @@
 
 > An addon for Touhou Little Maid on Forge 1.20.1 that connects your own LLM (OpenAI-compatible API) to make maids understand you, chat proactively, remember history, and carry out your orders.
 
-> 本分支是 Forge 1.20.1 移植版；NeoForge 1.21.1 版本见 `main` 分支。
+> 本分支是 Forge 1.20.1 移植版；NeoForge 1.21.1 版本见 `neoforge-1.21.1` 分支。
 
 ## 主要功能
 
