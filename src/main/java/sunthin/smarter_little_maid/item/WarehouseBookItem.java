@@ -1,0 +1,389 @@
+package sunthin.smarter_little_maid.item;
+
+import com.github.tartaricacid.touhoulittlemaid.entity.item.EntityChair;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.Level;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import sunthin.smarter_little_maid.Smarter_little_maid;
+import sunthin.smarter_little_maid.client.BinderModeScreen;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 仓库簿：蹲下右键弹出界面选择要绑定的类型（存入方块/取出方块/坐垫，默认存入）；
+ * 右键方块两次，第一次记第一个对角点、第二次记第二个对角点，两对角之间的长方体区域内的方块被绑定；
+ * 一个类型可以绑定多个区域；右键坐垫实体记录坐垫（单个）；左键打边框取消该区域。
+ * 记录的是「区域列表（两个对角点）+ 类型 + 坐垫」，存物品 NBT，下游读取时遍历区域过滤。
+ */
+@Mod.EventBusSubscriber(modid = Smarter_little_maid.MODID)
+public class WarehouseBookItem extends Item {
+
+    /** 存入区域的 NBT 键 */
+    public static final String TAG_STORE = "StorePos";
+    /** 取出区域的 NBT 键 */
+    public static final String TAG_RETRIEVE = "RetrievePos";
+    /** 坐垫位置的 NBT 键（单个） */
+    public static final String TAG_SIT = "SitPos";
+    /** 当前选择的绑定类型 */
+    public static final String TAG_MODE = "Mode";
+
+    public static final String MODE_STORE = "store";
+    public static final String MODE_RETRIEVE = "retrieve";
+    public static final String MODE_SIT = "sit";
+
+    public WarehouseBookItem(Properties properties) {
+        super(properties);
+    }
+
+    @Override
+    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (level.isClientSide && player.isShiftKeyDown()) {
+            Minecraft.getInstance().setScreen(new BinderModeScreen(BinderModeScreen.Type.STORAGE));
+        }
+        return InteractionResultHolder.success(stack);
+    }
+
+    @Override
+    public void appendHoverText(ItemStack stack, Level level, List<Component> tooltipComponents, TooltipFlag tooltipFlag) {
+        super.appendHoverText(stack, level, tooltipComponents, tooltipFlag);
+        String mode = readMode(stack);
+        tooltipComponents.add(Component.translatable("item.smarter_little_maid.binder.select_bind")
+                .append(Component.translatable(modeNameKey(mode))).withStyle(ChatFormatting.GRAY));
+        BlockPos sit = readSitPos(stack);
+        if (sit != null) {
+            tooltipComponents.add(Component.translatable("item.smarter_little_maid.warehouse_book.sit_pos",
+                    sit.toShortString()).withStyle(ChatFormatting.BLUE));
+        }
+    }
+
+    @SubscribeEvent
+    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        if (event.getHand() != InteractionHand.MAIN_HAND) {
+            return;
+        }
+        ItemStack stack = event.getItemStack();
+        if (!(stack.getItem() instanceof WarehouseBookItem)) {
+            return;
+        }
+        Level level = event.getLevel();
+        BlockPos pos = event.getPos();
+        String mode = readMode(stack);
+        if (MODE_SIT.equals(mode)) {
+            return; // 坐垫用右键坐垫实体记录，不是右键方块
+        }
+        String key = MODE_RETRIEVE.equals(mode) ? TAG_RETRIEVE : TAG_STORE;
+        int step = recordRegion(stack, key, pos, level);
+        if (!level.isClientSide) {
+            event.getEntity().displayClientMessage(Component.translatable(
+                    step == 1 ? "item.smarter_little_maid.binder.corner_first"
+                            : "item.smarter_little_maid.binder.region_done"), true);
+        }
+        event.setCanceled(true); // 拿着仓库簿时不打开存储方块
+    }
+
+    @SubscribeEvent
+    public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
+        if (event.getHand() != InteractionHand.MAIN_HAND) {
+            return;
+        }
+        ItemStack stack = event.getItemStack();
+        if (!(stack.getItem() instanceof WarehouseBookItem)) {
+            return;
+        }
+        BlockPos pos = event.getPos();
+        ResourceKey<Level> dim = event.getLevel().dimension();
+        boolean isStore = inRegion(stack, TAG_STORE, pos, dim);
+        boolean isRetrieve = inRegion(stack, TAG_RETRIEVE, pos, dim);
+        boolean isSit = pos.equals(readSitPos(stack, dim));
+        if (!isStore && !isRetrieve && !isSit) {
+            return;
+        }
+        if (!event.getLevel().isClientSide) {
+            Player player = event.getEntity();
+            if (isStore) {
+                clearRegion(stack, TAG_STORE, pos, dim);
+                player.displayClientMessage(Component.translatable(
+                        "item.smarter_little_maid.warehouse_book.clear_store"), true);
+            }
+            if (isRetrieve) {
+                clearRegion(stack, TAG_RETRIEVE, pos, dim);
+                player.displayClientMessage(Component.translatable(
+                        "item.smarter_little_maid.warehouse_book.clear_retrieve"), true);
+            }
+            if (isSit) {
+                clearSit(stack);
+                player.displayClientMessage(Component.translatable(
+                        "item.smarter_little_maid.warehouse_book.clear_sit"), true);
+            }
+        }
+        event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void onAttackEntity(AttackEntityEvent event) {
+        if (!(event.getTarget() instanceof EntityChair)) {
+            return;
+        }
+        Player player = event.getEntity();
+        ItemStack stack = player.getMainHandItem();
+        if (!(stack.getItem() instanceof WarehouseBookItem)) {
+            return;
+        }
+        BlockPos pos = event.getTarget().blockPosition();
+        if (!pos.equals(readSitPos(stack, player.level().dimension()))) {
+            return;
+        }
+        if (!player.level().isClientSide) {
+            clearSit(stack);
+            player.displayClientMessage(Component.translatable(
+                    "item.smarter_little_maid.warehouse_book.clear_sit"), true);
+        }
+        event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void onEntityInteract(PlayerInteractEvent.EntityInteract event) {
+        if (event.getHand() != InteractionHand.MAIN_HAND) {
+            return;
+        }
+        ItemStack stack = event.getItemStack();
+        if (!(stack.getItem() instanceof WarehouseBookItem)) {
+            return;
+        }
+        if (!(event.getTarget() instanceof EntityChair)) {
+            return;
+        }
+        if (!event.getLevel().isClientSide) {
+            Player player = event.getEntity();
+            BlockPos pos = event.getTarget().blockPosition();
+            recordSit(stack, pos, event.getLevel());
+            player.displayClientMessage(Component.translatable(
+                    "item.smarter_little_maid.warehouse_book.record_sit", pos.toShortString()), true);
+        }
+        event.setCanceled(true);
+        event.setCancellationResult(InteractionResult.SUCCESS);
+    }
+
+    // ---- NBT 读写 ----
+
+    /** 当前选择的绑定类型；缺省「存入」。 */
+    public static String readMode(ItemStack stack) {
+        CompoundTag tag = stack.getTag();
+        if (tag == null) {
+            return MODE_STORE;
+        }
+        String mode = tag.getString(TAG_MODE);
+        return mode.isBlank() ? MODE_STORE : mode;
+    }
+
+    /** 设置当前选择的绑定类型。 */
+    public static void writeMode(ItemStack stack, String mode) {
+        stack.getOrCreateTag().putString(TAG_MODE, mode);
+    }
+
+    /** 读取所有区域；每个区域是 [c1, c2]，未完成区域 c2 为 null。 */
+    public static List<BlockPos[]> readRegions(ItemStack stack, String key) {
+        List<BlockPos[]> result = new ArrayList<>();
+        CompoundTag tag = stack.getTag();
+        if (tag == null) {
+            return result;
+        }
+        ListTag list = tag.getList(key, Tag.TAG_COMPOUND);
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag region = list.getCompound(i);
+            if (!region.contains("x1")) {
+                continue;
+            }
+            BlockPos c1 = new BlockPos(region.getInt("x1"), region.getInt("y1"), region.getInt("z1"));
+            BlockPos c2 = region.contains("x2")
+                    ? new BlockPos(region.getInt("x2"), region.getInt("y2"), region.getInt("z2"))
+                    : null;
+            result.add(new BlockPos[]{c1, c2});
+        }
+        return result;
+    }
+
+    /** 读取指定维度内的所有区域（跨维度过滤）。 */
+    public static List<BlockPos[]> readRegions(ItemStack stack, String key, ResourceKey<Level> dim) {
+        List<BlockPos[]> result = new ArrayList<>();
+        CompoundTag tag = stack.getTag();
+        if (tag == null) {
+            return result;
+        }
+        String dimStr = dim.location().toString();
+        ListTag list = tag.getList(key, Tag.TAG_COMPOUND);
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag region = list.getCompound(i);
+            if (!region.contains("x1") || !dimStr.equals(region.getString("dim"))) {
+                continue;
+            }
+            BlockPos c1 = new BlockPos(region.getInt("x1"), region.getInt("y1"), region.getInt("z1"));
+            BlockPos c2 = region.contains("x2")
+                    ? new BlockPos(region.getInt("x2"), region.getInt("y2"), region.getInt("z2"))
+                    : null;
+            result.add(new BlockPos[]{c1, c2});
+        }
+        return result;
+    }
+
+    /** 判断 pos 是否在任意一个区域（含单角退化）内。 */
+    public static boolean inRegion(ItemStack stack, String key, BlockPos pos, ResourceKey<Level> dim) {
+        for (BlockPos[] region : readRegions(stack, key, dim)) {
+            BlockPos c2 = region[1] == null ? region[0] : region[1];
+            if (boxContains(region[0], c2, pos)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean boxContains(BlockPos c1, BlockPos c2, BlockPos pos) {
+        return pos.getX() >= Math.min(c1.getX(), c2.getX()) && pos.getX() <= Math.max(c1.getX(), c2.getX())
+                && pos.getY() >= Math.min(c1.getY(), c2.getY()) && pos.getY() <= Math.max(c1.getY(), c2.getY())
+                && pos.getZ() >= Math.min(c1.getZ(), c2.getZ()) && pos.getZ() <= Math.max(c1.getZ(), c2.getZ());
+    }
+
+    /** 记录区域对角点；返回 1=记了第一个角，2=形成了一个区域。 */
+    private static int recordRegion(ItemStack stack, String key, BlockPos pos, Level level) {
+        final int[] step = {1};
+        CompoundTag tag = stack.getOrCreateTag();
+        ListTag list = tag.getList(key, Tag.TAG_COMPOUND);
+        int pending = -1;
+        for (int i = list.size() - 1; i >= 0; i--) {
+            CompoundTag region = list.getCompound(i);
+            if (region.contains("x1") && !region.contains("x2")) {
+                pending = i;
+                break;
+            }
+        }
+        if (pending >= 0) {
+            list.getCompound(pending).putInt("x2", pos.getX());
+            list.getCompound(pending).putInt("y2", pos.getY());
+            list.getCompound(pending).putInt("z2", pos.getZ());
+            step[0] = 2;
+        } else {
+            CompoundTag region = new CompoundTag();
+            region.putInt("x1", pos.getX());
+            region.putInt("y1", pos.getY());
+            region.putInt("z1", pos.getZ());
+            region.putString("dim", level.dimension().location().toString());
+            list.add(region);
+            step[0] = 1;
+        }
+        tag.put(key, list);
+        return step[0];
+    }
+
+    /** 取消包含 pos 的那个区域。 */
+    private static void clearRegion(ItemStack stack, String key, BlockPos pos, ResourceKey<Level> dim) {
+        CompoundTag tag = stack.getOrCreateTag();
+        ListTag list = tag.getList(key, Tag.TAG_COMPOUND);
+        ListTag kept = new ListTag();
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag region = list.getCompound(i);
+            if (!regionTagContains(region, pos, dim)) {
+                kept.add(region.copy());
+            }
+        }
+        if (kept.isEmpty()) {
+            tag.remove(key);
+        } else {
+            tag.put(key, kept);
+        }
+    }
+
+    private static boolean regionTagContains(CompoundTag region, BlockPos pos, ResourceKey<Level> dim) {
+        if (!region.contains("x1") || !dim.location().toString().equals(region.getString("dim"))) {
+            return false;
+        }
+        BlockPos c1 = new BlockPos(region.getInt("x1"), region.getInt("y1"), region.getInt("z1"));
+        BlockPos c2 = region.contains("x2")
+                ? new BlockPos(region.getInt("x2"), region.getInt("y2"), region.getInt("z2"))
+                : c1;
+        return boxContains(c1, c2, pos);
+    }
+
+    private static void recordSit(ItemStack stack, BlockPos pos, Level level) {
+        CompoundTag tag = stack.getOrCreateTag();
+        CompoundTag sit = new CompoundTag();
+        sit.putInt("x", pos.getX());
+        sit.putInt("y", pos.getY());
+        sit.putInt("z", pos.getZ());
+        sit.putString("dim", level.dimension().location().toString());
+        tag.put(TAG_SIT, sit);
+    }
+
+    private static void clearSit(ItemStack stack) {
+        CompoundTag tag = stack.getTag();
+        if (tag != null) {
+            tag.remove(TAG_SIT);
+        }
+    }
+
+    /** 读取坐垫位置；没有返回 null。 */
+    public static BlockPos readSitPos(ItemStack stack) {
+        CompoundTag tag = stack.getTag();
+        if (tag == null) {
+            return null;
+        }
+        CompoundTag sit = tag.getCompound(TAG_SIT);
+        if (!sit.contains("x")) {
+            return null;
+        }
+        return new BlockPos(sit.getInt("x"), sit.getInt("y"), sit.getInt("z"));
+    }
+
+    /** 读取指定维度内的坐垫位置；不在该维度返回 null。 */
+    public static BlockPos readSitPos(ItemStack stack, ResourceKey<Level> dim) {
+        CompoundTag tag = stack.getTag();
+        if (tag == null) {
+            return null;
+        }
+        CompoundTag sit = tag.getCompound(TAG_SIT);
+        if (!sit.contains("x") || !dim.location().toString().equals(sit.getString("dim"))) {
+            return null;
+        }
+        return new BlockPos(sit.getInt("x"), sit.getInt("y"), sit.getInt("z"));
+    }
+
+    /** 读取所有已形成区域内的方块（下游遍历过滤用）。 */
+    public static List<BlockPos> readRegionPositions(ItemStack stack, String key, ResourceKey<Level> dim) {
+        List<BlockPos> result = new ArrayList<>();
+        for (BlockPos[] region : readRegions(stack, key, dim)) {
+            if (region[1] == null) {
+                continue;
+            }
+            for (BlockPos p : BlockPos.betweenClosed(region[0], region[1])) {
+                result.add(p.immutable());
+            }
+        }
+        return result;
+    }
+
+    private static String modeNameKey(String mode) {
+        return switch (mode) {
+            case MODE_RETRIEVE -> "item.smarter_little_maid.binder.mode_retrieve";
+            case MODE_SIT -> "item.smarter_little_maid.binder.mode_sit";
+            default -> "item.smarter_little_maid.binder.mode_store";
+        };
+    }
+}

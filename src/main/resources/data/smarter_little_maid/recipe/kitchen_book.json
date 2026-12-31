@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "N": { "item": "minecraft:iron_nugget" },
+    "F": { "item": "minecraft:furnace" }
+  },
+  "pattern": [" N ", "NFN", " N "],
+  "result": { "item": "smarter_little_maid:kitchen_book", "count": 1 }
+}
