@@ -88,7 +88,15 @@ side = "CLIENT"
 [[dependencies."${mod_id}"]]
 modId = "kaleidoscope_cookery"
 type = "optional"
-versionRange = "[1.7.0,1.8.0)"
+versionRange = "[1.7.0,)"
+ordering = "NONE"
+side = "BOTH"
+
+# 单向兼容：测量学（optional；运行时按注册名探测，兼容代码不编译引用测量学类）
+[[dependencies."${mod_id}"]]
+modId = "surveying"
+type = "optional"
+versionRange = "[1.0.2,)"
 ordering = "NONE"
 side = "BOTH"
 
